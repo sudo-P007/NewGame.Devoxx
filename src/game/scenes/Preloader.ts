@@ -32,8 +32,7 @@ export class Preloader extends Scene
         //  Load the assets for the game - Replace with your own assets
         this.load.setPath('assets');
 
-        this.load.image('bigfish', 'logo.png');
-        this.load.image('smallfish', 'star.png');
+// No image load - using generated textures
     }
 
     create ()

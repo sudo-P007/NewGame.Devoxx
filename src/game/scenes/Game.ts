@@ -1,5 +1,5 @@
 import { EventBus } from '../EventBus';
-import { Scene } from 'phaser';
+import { Scene, Math, Geom } from 'phaser';
 
 export class Game extends Scene
 {
@@ -7,10 +7,15 @@ export class Game extends Scene
     smallFishes: Phaser.GameObjects.Group | null = null;
     score: number = 0;
     scoreText: Phaser.GameObjects.Text | null = null;
+    levelText: Phaser.GameObjects.Text | null = null;
+    level: number = 1;
+    spawnDelay: number = 1000;
     cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
     keysDown: { [key: string]: boolean } = {};
     background: Phaser.GameObjects.Image | null = null;
-    spawnTimer: Phaser.Time.TimerEvent | null = null;
+        spawnTimer: Phaser.Time.TimerEvent | null = null;
+
+        fishTextureKey = 'fish-small';
 
     constructor ()
     {
@@ -35,8 +40,17 @@ export class Game extends Scene
         });
         this.scoreText.setDepth(100);
 
+        this.levelText = this.add.text(16, 56, 'Level: 1', {
+            fontFamily: 'Arial', 
+            fontSize: 32, 
+            color: '#ffaa00',
+            stroke: '#000000', 
+            strokeThickness: 4
+        });
+        this.levelText.setDepth(100);
+
         // Player
-        this.player = this.physics.add.sprite(512, 384, 'bigfish');
+        this.player = this.physics.add.sprite(512, 384, 'bigfish-gold');
         this.player.setScale(0.8).setDepth(10);
         this.player.setCollideWorldBounds(true);
         this.player.setBounce(0);
@@ -58,7 +72,7 @@ export class Game extends Scene
 
         // Spawn
         this.spawnTimer = this.time.addEvent({
-            delay: 1500,
+            delay: this.spawnDelay,
             callback: this.spawnSmallFish,
             callbackScope: this,
             loop: true
@@ -82,13 +96,13 @@ export class Game extends Scene
         this.player.setVelocity(vx, vy);
 
         // Rotation
-        this.player.rotation = Phaser.Math.Clamp((vx / speed) * 0.3, -0.3, 0.3);
+        this.player.rotation = Math.Clamp((vx / speed) * 0.3, -0.3, 0.3);
 
         // Collisions
         if (this.smallFishes) {
             this.smallFishes.getChildren().forEach((fishObj: any) => {
                 const fish = fishObj as Phaser.GameObjects.Sprite;
-                if (this.player && Phaser.Geom.Intersects.RectangleToRectangle(this.player.getBounds(), fish.getBounds())) {
+                if (this.player && Geom.Intersects.RectangleToRectangle(this.player!.getBounds(), fish.getBounds())) {
                     this.eatFish(fish);
                 }
             });
@@ -99,15 +113,23 @@ export class Game extends Scene
     {
         if (!this.smallFishes) return;
 
-        const x = Phaser.Math.Between(100, 924);
-        const y = Phaser.Math.Between(100, 668);
-        const smallFish = this.physics.add.sprite(x, y, 'smallfish');
+        const x = Math.Between(100, 924);
+        const y = Math.Between(100, 668);
+        const smallFish = this.physics.add.sprite(x, y, 'fish-small');
         smallFish.setScale(0.5);
+        // Shiny spawn effect
+        smallFish.setTint(0xffff88);
+        this.tweens.add({
+            targets: smallFish,
+            duration: 500,
+            tint: 0xffffff,
+            ease: 'Sine.easeOut'
+        });
         smallFish.setVelocity(
-            (Math.random() - 0.5) * 100,
-            (Math.random() - 0.5) * 100
+            Math.FloatBetween(-50, 50),
+            Math.FloatBetween(-50, 50)
         );
-        smallFish.setAngularVelocity(Phaser.Math.Between(-50, 50));
+        smallFish.setAngularVelocity(Math.Between(-50, 50));
         smallFish.setCollideWorldBounds(true);
         smallFish.setBounce(1);
         this.smallFishes.add(smallFish);
@@ -134,16 +156,34 @@ export class Game extends Scene
         if (this.scoreText) {
             this.scoreText.setText('Score: ' + this.score);
         }
+
+        // Level system
+        const newLevel = Math.FloorTo(this.score / 200) + 1;
+        if (newLevel > this.level) {
+            this.level = newLevel;
+            this.levelText!.setText('Level: ' + this.level);
+            this.spawnDelay = Math.Clamp(300, 1000 - (this.level * 100), 1000);
+            if (this.spawnTimer) {
+                this.spawnTimer.remove();
+                this.spawnTimer = this.time.addEvent({
+                    delay: this.spawnDelay,
+                    callback: this.spawnSmallFish,
+                    callbackScope: this,
+                    loop: true
+                });
+            }
+        }
+
         EventBus.emit('score-update', this.score);
 
         // Particles
         for (let i = 0; i < 8; i++) {
-            const particle = this.add.sprite(fish.x, fish.y, 'smallfish');
+            const particle = this.add.sprite(fish.x, fish.y, 'fish-small');
             particle.setScale(0.2).setAlpha(1);
             this.tweens.add({
                 targets: particle,
-                x: '+=' + Phaser.Math.Between(-50, 50),
-                y: '+=' + Phaser.Math.Between(-50, 50),
+                x: '+=' + Math.Between(-50, 50),
+                y: '+=' + Math.Between(-50, 50),
                 alpha: 0,
                 scale: 0,
                 duration: 500,

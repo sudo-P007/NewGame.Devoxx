@@ -18,7 +18,7 @@ export class MainMenu extends Scene
     {
         this.background = this.add.image(512, 384, 'background');
 
-        this.logo = this.add.image(512, 300, 'bigfish').setDepth(100);
+        this.logo = this.add.image(512, 300, 'bigfish-gold').setDepth(100);
 
         this.title = this.add.text(512, 460, 'Ocean Fish Eater', {
             fontFamily: 'Arial Black', fontSize: 38, color: '#ffffff',
