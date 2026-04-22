@@ -3,9 +3,14 @@ import { Scene } from 'phaser';
 
 export class Game extends Scene
 {
-    camera: Phaser.Cameras.Scene2D.Camera;
-    background: Phaser.GameObjects.Image;
-    gameText: Phaser.GameObjects.Text;
+    player: Phaser.Physics.Arcade.Sprite | null = null;
+    smallFishes: Phaser.GameObjects.Group | null = null;
+    score: number = 0;
+    scoreText: Phaser.GameObjects.Text | null = null;
+    cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
+    keysDown: { [key: string]: boolean } = {};
+    background: Phaser.GameObjects.Image | null = null;
+    spawnTimer: Phaser.Time.TimerEvent | null = null;
 
     constructor ()
     {
@@ -14,23 +19,138 @@ export class Game extends Scene
 
     create ()
     {
-        this.camera = this.cameras.main;
-        this.camera.setBackgroundColor(0x00ff00);
+        // Sea theme
+        this.cameras.main.setBackgroundColor(0x006994);
 
         this.background = this.add.image(512, 384, 'background');
-        this.background.setAlpha(0.5);
+        this.background.setAlpha(0.3);
 
-        this.gameText = this.add.text(512, 384, 'Make something fun!\nand share it with us:\nsupport@phaser.io', {
-            fontFamily: 'Arial Black', fontSize: 38, color: '#ffffff',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
-        }).setOrigin(0.5).setDepth(100);
+        // HUD
+        this.scoreText = this.add.text(16, 16, 'Score: 0', {
+            fontFamily: 'Arial', 
+            fontSize: 32, 
+            color: '#ffffff',
+            stroke: '#000000', 
+            strokeThickness: 4
+        });
+        this.scoreText.setDepth(100);
+
+        // Player
+        this.player = this.physics.add.sprite(512, 384, 'bigfish');
+        this.player.setScale(0.8).setDepth(10);
+        this.player.setCollideWorldBounds(true);
+        this.player.setBounce(0);
+        this.player.setDrag(0.999);
+
+        // Group
+        this.smallFishes = this.add.group();
+
+        // Input
+        this.cursors = this.input.keyboard!.createCursorKeys();
+        
+        // Listen for key events
+        this.input.keyboard!.on('keydown', (event: any) => {
+            this.keysDown[event.key.toUpperCase()] = true;
+        });
+        this.input.keyboard!.on('keyup', (event: any) => {
+            this.keysDown[event.key.toUpperCase()] = false;
+        });
+
+        // Spawn
+        this.spawnTimer = this.time.addEvent({
+            delay: 1500,
+            callback: this.spawnSmallFish,
+            callbackScope: this,
+            loop: true
+        });
 
         EventBus.emit('current-scene-ready', this);
     }
 
-    changeScene ()
+    update (_time: number, _delta: number)
     {
-        this.scene.start('GameOver');
+        if (!this.player) return;
+
+        const speed = 300;
+        let vx = 0, vy = 0;
+        
+        if (this.cursors!.left.isDown || this.keysDown['A']) vx = -speed;
+        if (this.cursors!.right.isDown || this.keysDown['D']) vx = speed;
+        if (this.cursors!.up.isDown || this.keysDown['W']) vy = -speed;
+        if (this.cursors!.down.isDown || this.keysDown['S']) vy = speed;
+
+        this.player.setVelocity(vx, vy);
+
+        // Rotation
+        this.player.rotation = Phaser.Math.Clamp((vx / speed) * 0.3, -0.3, 0.3);
+
+        // Collisions
+        if (this.smallFishes) {
+            this.smallFishes.getChildren().forEach((fishObj: any) => {
+                const fish = fishObj as Phaser.GameObjects.Sprite;
+                if (this.player && Phaser.Geom.Intersects.RectangleToRectangle(this.player.getBounds(), fish.getBounds())) {
+                    this.eatFish(fish);
+                }
+            });
+        }
+    }
+
+    spawnSmallFish ()
+    {
+        if (!this.smallFishes) return;
+
+        const x = Phaser.Math.Between(100, 924);
+        const y = Phaser.Math.Between(100, 668);
+        const smallFish = this.physics.add.sprite(x, y, 'smallfish');
+        smallFish.setScale(0.5);
+        smallFish.setVelocity(
+            (Math.random() - 0.5) * 100,
+            (Math.random() - 0.5) * 100
+        );
+        smallFish.setAngularVelocity(Phaser.Math.Between(-50, 50));
+        smallFish.setCollideWorldBounds(true);
+        smallFish.setBounce(1);
+        this.smallFishes.add(smallFish);
+
+        // Cleanup
+        this.time.delayedCall(10000, () => {
+            if (smallFish && smallFish.active) smallFish.destroy();
+        });
+    }
+
+    eatFish (fish: Phaser.GameObjects.Sprite)
+    {
+        this.tweens.add({
+            targets: fish,
+            scale: 0,
+            alpha: 0,
+            duration: 200,
+            onComplete: () => {
+                fish.destroy();
+            }
+        });
+
+        this.score += 10;
+        if (this.scoreText) {
+            this.scoreText.setText('Score: ' + this.score);
+        }
+        EventBus.emit('score-update', this.score);
+
+        // Particles
+        for (let i = 0; i < 8; i++) {
+            const particle = this.add.sprite(fish.x, fish.y, 'smallfish');
+            particle.setScale(0.2).setAlpha(1);
+            this.tweens.add({
+                targets: particle,
+                x: '+=' + Phaser.Math.Between(-50, 50),
+                y: '+=' + Phaser.Math.Between(-50, 50),
+                alpha: 0,
+                scale: 0,
+                duration: 500,
+                onComplete: () => {
+                    particle.destroy();
+                }
+            });
+        }
     }
 }

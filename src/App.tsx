@@ -4,12 +4,11 @@ import { MainMenu } from './game/scenes/MainMenu';
 
 function App()
 {
-    // The sprite can only be moved in the MainMenu Scene
     const [canMoveSprite, setCanMoveSprite] = useState(true);
-
-    //  References to the PhaserGame component (game and scene are exposed)
     const phaserRef = useRef<IRefPhaserGame | null>(null);
     const [spritePosition, setSpritePosition] = useState({ x: 0, y: 0 });
+    // const [score, setScore] = useState(0);
+    // const [isPaused, setIsPaused] = useState(false);
 
     const changeScene = () => {
 
